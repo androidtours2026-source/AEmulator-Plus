@@ -1,0 +1,53 @@
+
+name: AEmulator ARMv7 Audit
+
+on:
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y file binutils
+
+      - name: Audit native libraries
+        run: |
+          mkdir -p audit
+
+          echo "=== ABI CONFIGURATION ===" > audit/report.txt
+
+          grep -Rni "abiFilters\|arm64-v8a" \
+            --include="*.gradle*" . \
+            >> audit/report.txt || true
+
+          echo "=== ELF FILES ===" >> audit/report.txt
+
+          find . -type f -not -path './.git/*' -print0 |
+          while IFS= read -r -d '' f; do
+            desc=$(file -b "$f")
+
+            if [[ "$desc" == *ELF* ]]; then
+              {
+                echo ""
+                echo "FILE: $f"
+                echo "$desc"
+                readelf -h "$f" || true
+                readelf -d "$f" 2>/dev/null |
+                  grep NEEDED || true
+              } >> audit/report.txt
+            fi
+          done
+
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARMv7-Audit
+          path: audit/report.txt
+          
